@@ -8,6 +8,9 @@ target/
 .env
 .env.*
 !.env.example
+**/*firebase-adminsdk*.json
+**/firebase-service-account*.json
+**/service-account*.json
 
 # Logs and runtime files
 *.log

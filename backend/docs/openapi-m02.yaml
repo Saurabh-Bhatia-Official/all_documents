@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Organization and Workspace API
+  version: 0.1.0
+  description: M02 onboarding and workspace membership endpoints. Access tokens are issued by the auth API.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /organizations:
+    post:
+      operationId: createOrganization
+      summary: Create an organization with its default workspace
+      description: Creates the organization, a General workspace, and an ADMIN membership for the caller atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequest'
+            example:
+              name: Acme Corporation
+      responses:
+        '201':
+          description: Organization and default workspace created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationOnboardingResponse'
+        '401':
+          description: Missing or invalid access token
+        '422':
+          description: Request validation failed
+  /workspaces:
+    get:
+      operationId: listMyWorkspaces
+      summary: List the caller's active workspaces
+      responses:
+        '200':
+          description: Active workspaces the caller belongs to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Workspace'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          description: Missing or invalid access token
+  /workspaces/{workspaceId}/members:
+    post:
+      operationId: addWorkspaceMember
+      summary: Add a registered user as a workspace member
+      description: Only workspace admins can add members. New memberships are assigned MEMBER; callers cannot grant admin through this endpoint.
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddWorkspaceMemberRequest'
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceMembershipResponse'
+        '401':
+          description: Missing or invalid access token
+        '404':
+          description: Workspace is not found or caller is not its admin
+        '409':
+          description: User is already a member
+        '422':
+          description: Request validation failed
+  /workspaces/{workspaceId}/members/{userId}:
+    delete:
+      operationId: removeWorkspaceMember
+      summary: Remove a member from a workspace
+      description: Only workspace admins can remove members. The final ADMIN membership is protected.
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Membership removed
+        '401':
+          description: Missing or invalid access token
+        '404':
+          description: Workspace is not found or caller is not its admin
+        '409':
+          description: The final workspace admin cannot be removed
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    CreateOrganizationRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    OrganizationOnboardingResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [organizationId, organizationName, organizationSlug, workspaceId, workspaceName, workspaceSlug, role]
+          properties:
+            organizationId: { type: string, format: uuid }
+            organizationName: { type: string }
+            organizationSlug: { type: string }
+            workspaceId: { type: string, format: uuid }
+            workspaceName: { type: string }
+            workspaceSlug: { type: string }
+            role: { type: string, const: ADMIN }
+        meta:
+          $ref: '#/components/schemas/Meta'
+    Workspace:
+      type: object
+      required: [id, organizationId, organizationName, name, slug]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        organizationName: { type: string }
+        name: { type: string }
+        slug: { type: string }
+    AddWorkspaceMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+    WorkspaceMembershipResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, workspaceId, userId, role, joinedAt]
+          properties:
+            id: { type: string, format: uuid }
+            workspaceId: { type: string, format: uuid }
+            userId: { type: string, format: uuid }
+            role: { type: string, const: MEMBER }
+            joinedAt: { type: string, format: date-time }
+        meta:
+          $ref: '#/components/schemas/Meta'
+    Meta:
+      type: object
+      required: [requestId, timestamp]
+      properties:
+        requestId: { type: string }
+        timestamp: { type: string, format: date-time }
