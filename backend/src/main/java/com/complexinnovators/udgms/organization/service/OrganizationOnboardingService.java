@@ -4,6 +4,7 @@ import com.complexinnovators.udgms.organization.dto.CreateOrganizationRequest;
 import com.complexinnovators.udgms.organization.dto.OrganizationOnboardingResponse;
 import com.complexinnovators.udgms.organization.entity.Organization;
 import com.complexinnovators.udgms.organization.repository.OrganizationRepository;
+import com.complexinnovators.udgms.category.service.CategorySeedService;
 import com.complexinnovators.udgms.permission.entity.Permission;
 import com.complexinnovators.udgms.permission.repository.PermissionRepository;
 import com.complexinnovators.udgms.role.entity.WorkspaceRole;
@@ -30,19 +31,22 @@ public class OrganizationOnboardingService {
     private final UserRepository userRepository;
     private final WorkspaceRoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
+    private final CategorySeedService categorySeedService;
 
     public OrganizationOnboardingService(OrganizationRepository organizationRepository,
                                          WorkspaceRepository workspaceRepository,
                                          WorkspaceMembershipRepository membershipRepository,
                                          UserRepository userRepository,
                                          WorkspaceRoleRepository roleRepository,
-                                         PermissionRepository permissionRepository) {
+                                         PermissionRepository permissionRepository,
+                                         CategorySeedService categorySeedService) {
         this.organizationRepository = organizationRepository;
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
+        this.categorySeedService = categorySeedService;
     }
 
     @Transactional
@@ -64,13 +68,14 @@ public class OrganizationOnboardingService {
                 : baseSlug;
 
         Organization organization = organizationRepository.saveAndFlush(new Organization(name, slug));
+        categorySeedService.seed(organization);
         Workspace workspace = workspaceRepository.saveAndFlush(new Workspace(organization, "General", "general"));
         var catalog = permissionRepository.findAll();
         WorkspaceRole adminRole = roleRepository.save(new WorkspaceRole(workspace.getId(), "ADMIN", "Workspace administrator", true));
         adminRole.setPermissions(new java.util.LinkedHashSet<>(catalog));
         roleRepository.save(adminRole);
         WorkspaceRole memberRole = roleRepository.save(new WorkspaceRole(workspace.getId(), "MEMBER", "Standard workspace member", true));
-        memberRole.setPermissions(catalog.stream().filter(p -> java.util.Set.of("workspace:read", "document:read", "document:create", "document:update", "template:read").contains(p.getCode()))
+        memberRole.setPermissions(catalog.stream().filter(p -> java.util.Set.of("workspace:read", "user:read", "category:read", "doctype:read", "document:read", "document:create", "document:update", "template:read").contains(p.getCode()))
                 .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new)));
         roleRepository.save(memberRole);
         membershipRepository.save(new WorkspaceMembership(workspace, user, "ADMIN"));

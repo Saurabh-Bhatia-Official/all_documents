@@ -87,6 +87,13 @@ public class User {
     public String getFullName() { return fullName; }
     public UserStatus getStatus() { return status; }
     public boolean isEmailVerified() { return emailVerified; }
+    public void updateFullName(String fullName) { this.fullName = fullName; this.updatedAt = Instant.now(); }
+    public void deactivate() { this.status = UserStatus.DEACTIVATED; this.updatedAt = Instant.now(); }
+    public void reactivate() {
+        if (this.status != UserStatus.DEACTIVATED) return;
+        this.status = this.emailVerified ? UserStatus.ACTIVE : UserStatus.PENDING;
+        this.updatedAt = Instant.now();
+    }
 
     public void syncFirebaseProfile(String email, String fullName, boolean emailVerified) {
         this.email = email;
