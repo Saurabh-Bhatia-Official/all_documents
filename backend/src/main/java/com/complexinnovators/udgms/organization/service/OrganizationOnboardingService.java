@@ -75,7 +75,7 @@ public class OrganizationOnboardingService {
         adminRole.setPermissions(new java.util.LinkedHashSet<>(catalog));
         roleRepository.save(adminRole);
         WorkspaceRole memberRole = roleRepository.save(new WorkspaceRole(workspace.getId(), "MEMBER", "Standard workspace member", true));
-        memberRole.setPermissions(catalog.stream().filter(p -> java.util.Set.of("workspace:read", "user:read", "category:read", "doctype:read", "document:read", "document:create", "document:update", "template:read").contains(p.getCode()))
+        memberRole.setPermissions(catalog.stream().filter(p -> java.util.Set.of("workspace:read", "user:read", "category:read", "doctype:read", "document:read", "document:create", "document:update", "template:read", "generate:run").contains(p.getCode()))
                 .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new)));
         roleRepository.save(memberRole);
         membershipRepository.save(new WorkspaceMembership(workspace, user, "ADMIN"));

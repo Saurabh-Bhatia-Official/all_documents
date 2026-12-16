@@ -1,0 +1,149 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Dynamic Form Schema API
+  version: 0.1.0
+  description: M08 contract for workspace-scoped document type field schemas.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/document-types/{typeId}/schema:
+    get:
+      operationId: getDocumentTypeSchema
+      summary: Get the current field schema
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/typeId'
+      responses:
+        '200':
+          description: Current schema and schema version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaEnvelope' }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing doctype:read permission }
+        '404': { description: Workspace or document type not found }
+    put:
+      operationId: replaceDocumentTypeSchema
+      summary: Replace a draft document type schema
+      description: Validates the full schema, creates an immutable version snapshot, and increments schemaVersion. Active types must be cloned before their schema can change.
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/typeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FieldSchema' }
+      responses:
+        '200':
+          description: Updated schema and version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaEnvelope' }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing form:manage permission }
+        '404': { description: Workspace or document type not found }
+        '409': { description: Active or archived document types cannot be edited }
+        '422': { description: Schema is invalid }
+  /workspaces/{workspaceId}/document-types/{typeId}/schema/validate:
+    post:
+      operationId: validateDocumentTypeSchema
+      summary: Validate a candidate schema without saving it
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/typeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FieldSchema' }
+      responses:
+        '200':
+          description: Validation result (invalid candidates return errors in data)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationEnvelope' }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing form:manage permission }
+        '404': { description: Workspace or document type not found }
+  /workspaces/{workspaceId}/document-types/{typeId}/schema/preview:
+    get:
+      operationId: previewDocumentTypeSchema
+      summary: Get a schema-ordered preview form with field defaults
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/typeId'
+      responses:
+        '200':
+          description: Schema preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaEnvelope' }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing doctype:read permission }
+        '404': { description: Workspace or document type not found }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    typeId:
+      name: typeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    FieldSchema:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          items:
+            type: object
+            required: [key, type]
+            properties:
+              key: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_]*$' }
+              type: { type: string }
+              label: { oneOf: [{ type: string }, { type: object, additionalProperties: { type: string } }] }
+              group: { type: string }
+              required: { type: boolean }
+              default: {}
+              order: { type: integer }
+              options: { type: array }
+              validations: { type: array, items: { type: object } }
+              columns: { type: array, items: { type: object } }
+              minRows: { type: integer, minimum: 0 }
+              maxRows: { type: integer, minimum: 1 }
+        groups: { type: array, items: { type: object } }
+        calculations: { type: array, items: { type: object } }
+        conditionals: { type: array, items: { type: object } }
+    SchemaEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [documentTypeId, schemaVersion, fieldSchema]
+          properties:
+            documentTypeId: { type: string, format: uuid }
+            schemaVersion: { type: integer }
+            fieldSchema: { $ref: '#/components/schemas/FieldSchema' }
+        meta: { type: object }
+    ValidationEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [valid, errors]
+          properties:
+            valid: { type: boolean }
+            errors: { type: array, items: { type: object } }
+        meta: { type: object }

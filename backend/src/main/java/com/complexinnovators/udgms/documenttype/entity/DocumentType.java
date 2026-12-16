@@ -18,6 +18,7 @@ public class DocumentType {
     @JdbcTypeCode(SqlTypes.JSON) @Column(name="field_schema",nullable=false,columnDefinition="jsonb") private JsonNode fieldSchema;
     @JdbcTypeCode(SqlTypes.JSON) @Column(nullable=false,columnDefinition="jsonb") private JsonNode config;
     @Column(name="config_version",nullable=false) private int configVersion=1;
+    @Column(name="schema_version",nullable=false) private int schemaVersion=1;
     @Column(nullable=false,length=20) private String status="DRAFT";
     @Column(name="created_at",nullable=false,updatable=false) private Instant createdAt;
     @Column(name="updated_at",nullable=false) private Instant updatedAt;
@@ -28,12 +29,13 @@ public class DocumentType {
     }
     public UUID getId(){return id;} public UUID getOrganizationId(){return organizationId;} public UUID getCategoryId(){return categoryId;}
     public String getCode(){return code;} public String getName(){return name;} public JsonNode getFieldSchema(){return fieldSchema;}
-    public JsonNode getConfig(){return config;} public int getConfigVersion(){return configVersion;} public String getStatus(){return status;}
+    public JsonNode getConfig(){return config;} public int getConfigVersion(){return configVersion;} public int getSchemaVersion(){return schemaVersion;} public String getStatus(){return status;}
     public void update(UUID categoryId,String name,JsonNode fieldSchema,JsonNode config){
         if(categoryId!=null)this.categoryId=categoryId;if(name!=null)this.name=name.trim();
-        if(fieldSchema!=null)this.fieldSchema=fieldSchema.deepCopy();if(config!=null)this.config=config.deepCopy();
+        if(fieldSchema!=null){this.fieldSchema=fieldSchema.deepCopy();this.schemaVersion++;}if(config!=null)this.config=config.deepCopy();
         this.configVersion++;this.updatedAt=Instant.now();
     }
+    public void replaceFieldSchema(JsonNode fieldSchema){if(!"DRAFT".equals(status))throw new IllegalStateException("Only draft document types can change their schema");this.fieldSchema=fieldSchema.deepCopy();this.schemaVersion++;this.updatedAt=Instant.now();}
     public void archive(){this.status="ARCHIVED";this.updatedAt=Instant.now();}
     public void activate(){this.status="ACTIVE";this.updatedAt=Instant.now();}
 }

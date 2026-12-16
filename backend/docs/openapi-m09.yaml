@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Document Generation API
+  version: 0.1.0
+  description: M09 workspace-scoped generation, validation, and job lifecycle contract.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/documents/validate:
+    post:
+      operationId: validateDocumentGeneration
+      summary: Validate generation values without creating a job or document
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerateRequest' }
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationEnvelope' }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing generate:run permission }
+        '404': { description: Workspace, type, or template not found }
+        '422': { description: Language or request values are invalid }
+  /workspaces/{workspaceId}/documents/generate:
+    post:
+      operationId: generateDocument
+      summary: Generate and persist a document
+      description: Synchronous for this implementation. Requires an Idempotency-Key; replaying it with the same request returns the original outcome, while a different payload returns 422.
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerateRequest' }
+      responses:
+        '201':
+          description: Document and generation job created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationEnvelope' }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing generate:run permission }
+        '404': { description: Workspace, type, or template not found }
+        '409': { description: Idempotent request is still processing }
+        '422': { description: Invalid values or key reused with a different request }
+  /workspaces/{workspaceId}/jobs/{jobId}:
+    get:
+      operationId: getGenerationJob
+      summary: Get generation job status and outcome
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Generation job and saved outcome }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing generate:run permission }
+        '404': { description: Job not found }
+  /workspaces/{workspaceId}/jobs/{jobId}/retry:
+    post:
+      operationId: retryGenerationJob
+      summary: Retry a failed generation job
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Retried job outcome }
+        '401': { description: Missing or invalid access token }
+        '403': { description: Missing generate:run permission }
+        '404': { description: Job not found }
+        '409': { description: Job is not retryable or reached retry limit }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    GenerateRequest:
+      type: object
+      required: [documentTypeId, templateId, values]
+      properties:
+        documentTypeId: { type: string, format: uuid }
+        templateId: { type: string, format: uuid }
+        templateVersion: { type: integer, minimum: 1 }
+        language: { type: string, default: en }
+        formats: { type: array, items: { type: string, enum: [PDF, DOCX, HTML] } }
+        values: { type: object, additionalProperties: true }
+    ValidationEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [valid, errors, calculatedValues]
+          properties:
+            valid: { type: boolean }
+            errors: { type: array, items: { type: object } }
+            calculatedValues: { type: object, additionalProperties: true }
+        meta: { type: object }
+    GenerationEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [jobId, documentId, state, templateVersion, files]
+          properties:
+            jobId: { type: string, format: uuid }
+            documentId: { type: string, format: uuid }
+            state: { type: string }
+            number: { type: [string, 'null'] }
+            templateVersion: { type: integer }
+            files: { type: array, items: { type: object } }
+        meta: { type: object }

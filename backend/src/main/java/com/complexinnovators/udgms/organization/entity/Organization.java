@@ -24,6 +24,9 @@ public class Organization {
     @Column(nullable = false, length = 20)
     private String status = "ACTIVE";
 
+    @Column(name = "ai_enabled", nullable = false)
+    private boolean aiEnabled;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -47,4 +50,6 @@ public class Organization {
     public UUID getId() { return id; }
     public String getName() { return name; }
     public String getSlug() { return slug; }
+    public boolean isAiEnabled() { return aiEnabled; }
+    public void setAiEnabled(boolean enabled) { this.aiEnabled = enabled; this.updatedAt = Instant.now(); }
 }

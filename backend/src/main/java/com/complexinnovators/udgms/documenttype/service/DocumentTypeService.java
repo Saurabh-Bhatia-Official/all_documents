@@ -4,7 +4,10 @@ import com.complexinnovators.udgms.category.entity.Category;
 import com.complexinnovators.udgms.category.repository.CategoryRepository;
 import com.complexinnovators.udgms.documenttype.dto.*;
 import com.complexinnovators.udgms.documenttype.entity.DocumentType;
+import com.complexinnovators.udgms.documenttype.entity.DocumentTypeSchemaVersion;
 import com.complexinnovators.udgms.documenttype.repository.DocumentTypeRepository;
+import com.complexinnovators.udgms.documenttype.repository.DocumentTypeSchemaVersionRepository;
+import com.complexinnovators.udgms.documenttype.service.FieldSchemaValidator;
 import com.complexinnovators.udgms.security.WorkspacePermissionService;
 import com.complexinnovators.udgms.template.repository.TemplateRepository;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceMembershipRepository;
@@ -19,16 +22,18 @@ import java.util.*;
 
 @Service
 public class DocumentTypeService {
-    private static final Set<String> FIELD_TYPES=Set.of("text","textarea","richtext","number","decimal","currency","percentage","email","phone","date","time","datetime","dropdown","multiselect","radio","checkbox","boolean","file","image","signature","address","table","calculated");
     private final DocumentTypeRepository types;
     private final CategoryRepository categories;
     private final WorkspaceRepository workspaces;
     private final WorkspaceMembershipRepository memberships;
     private final WorkspacePermissionService permissionService;
     private final TemplateRepository templates;
+    private final DocumentTypeSchemaVersionRepository schemaVersions;
+    private final FieldSchemaValidator schemaValidator;
     public DocumentTypeService(DocumentTypeRepository types,CategoryRepository categories,WorkspaceRepository workspaces,
-                               WorkspaceMembershipRepository memberships,WorkspacePermissionService permissionService,TemplateRepository templates){
-        this.types=types;this.categories=categories;this.workspaces=workspaces;this.memberships=memberships;this.permissionService=permissionService;this.templates=templates;
+                               WorkspaceMembershipRepository memberships,WorkspacePermissionService permissionService,TemplateRepository templates,
+                               DocumentTypeSchemaVersionRepository schemaVersions,FieldSchemaValidator schemaValidator){
+        this.types=types;this.categories=categories;this.workspaces=workspaces;this.memberships=memberships;this.permissionService=permissionService;this.templates=templates;this.schemaVersions=schemaVersions;this.schemaValidator=schemaValidator;
     }
     @Transactional(readOnly=true)
     public List<DocumentTypeResponse> list(UUID workspaceId,UUID userId){
@@ -50,8 +55,8 @@ public class DocumentTypeService {
         if(types.existsByOrganizationIdAndCode(orgId,code))throw new ResponseStatusException(HttpStatus.CONFLICT,"Document type code already exists");
         requireVisibleCategory(workspaceId,orgId,request.categoryId(),userId);
         validateFieldSchema(request.fieldSchema());JsonNode config=request.config()==null?JsonNodeFactory.instance.objectNode():request.config();
-        validateConfig(config);
-        return DocumentTypeResponse.from(types.save(new DocumentType(orgId,request.categoryId(),code,request.name().trim(),request.fieldSchema(),config)));
+        validateConfig(config);DocumentType type=types.save(new DocumentType(orgId,request.categoryId(),code,request.name().trim(),request.fieldSchema(),config));
+        schemaVersions.save(new DocumentTypeSchemaVersion(orgId,type.getId(),type.getSchemaVersion(),type.getFieldSchema()));return DocumentTypeResponse.from(type);
     }
     @Transactional
     public DocumentTypeResponse update(UUID workspaceId,UUID typeId,UUID userId,UpdateDocumentTypeRequest request){
@@ -59,7 +64,7 @@ public class DocumentTypeService {
         DocumentType type=requireType(orgId,typeId);if(!"DRAFT".equals(type.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Only draft document types can be edited");
         if(request.categoryId()!=null)requireVisibleCategory(workspaceId,orgId,request.categoryId(),userId);
         if(request.fieldSchema()!=null)validateFieldSchema(request.fieldSchema());if(request.config()!=null)validateConfig(request.config());
-        type.update(request.categoryId(),request.name(),request.fieldSchema(),request.config());return DocumentTypeResponse.from(type);
+        type.update(request.categoryId(),request.name(),request.fieldSchema(),request.config());if(request.fieldSchema()!=null)schemaVersions.save(new DocumentTypeSchemaVersion(orgId,type.getId(),type.getSchemaVersion(),type.getFieldSchema()));return DocumentTypeResponse.from(type);
     }
     @Transactional
     public DocumentTypeResponse cloneType(UUID workspaceId,UUID typeId,UUID userId,CloneDocumentTypeRequest request){
@@ -67,7 +72,7 @@ public class DocumentTypeService {
         DocumentType source=requireType(orgId,typeId);if("ARCHIVED".equals(source.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Archived document types cannot be cloned");
         requireVisibleCategory(workspaceId,orgId,source.getCategoryId(),userId);
         String code=request.code().trim().toUpperCase(Locale.ROOT);if(types.existsByOrganizationIdAndCode(orgId,code))throw new ResponseStatusException(HttpStatus.CONFLICT,"Document type code already exists");
-        return DocumentTypeResponse.from(types.save(new DocumentType(orgId,source.getCategoryId(),code,request.name().trim(),source.getFieldSchema(),source.getConfig())));
+        DocumentType clone=types.save(new DocumentType(orgId,source.getCategoryId(),code,request.name().trim(),source.getFieldSchema(),source.getConfig()));schemaVersions.save(new DocumentTypeSchemaVersion(orgId,clone.getId(),clone.getSchemaVersion(),clone.getFieldSchema()));return DocumentTypeResponse.from(clone);
     }
     @Transactional
     public void activate(UUID workspaceId,UUID typeId,UUID userId){
@@ -92,14 +97,6 @@ public class DocumentTypeService {
     private UUID organizationId(UUID workspaceId){return workspaces.findById(workspaceId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Workspace was not found")).getOrganization().getId();}
     private String role(UUID workspaceId,UUID userId){return memberships.findByWorkspace_IdAndUser_Id(workspaceId,userId).orElseThrow(DocumentTypeService::notFound).getRole();}
     private static void validateConfig(JsonNode config){if(config==null||!config.isObject())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Document type config must be a JSON object");}
-    private static void validateFieldSchema(JsonNode schema){
-        if(schema==null||!schema.isObject()||!schema.path("fields").isArray()||schema.path("fields").isEmpty())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"fieldSchema must contain a non-empty fields array");
-        Set<String> keys=new HashSet<>();
-        for(JsonNode field:schema.path("fields")){
-            String key=field.path("key").asText("").trim(),type=field.path("type").asText("").trim().toLowerCase(Locale.ROOT);
-            if(key.isBlank()||!keys.add(key))throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Each field requires a unique key");
-            if(!FIELD_TYPES.contains(type))throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Unsupported field type: "+type);
-        }
-    }
+    private void validateFieldSchema(JsonNode schema){List<Map<String,Object>> errors=schemaValidator.validate(schema);if(!errors.isEmpty())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,errors.toString());}
     private static ResponseStatusException notFound(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Document type was not found");}
 }
