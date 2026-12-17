@@ -1,0 +1,123 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Organization Branding API
+  version: 0.1.0
+  description: Paid organization branding profiles and validated image/font assets.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/branding-profiles:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+    get:
+      operationId: listBrandingProfiles
+      responses:
+        '200': { description: Branding profiles visible to the organization }
+        '402': { description: Paid branding.manage entitlement required }
+        '403': { description: branding:manage permission required }
+    post:
+      operationId: createBrandingProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandingProfileInput'
+      responses:
+        '201': { description: Profile created }
+  /workspaces/{workspaceId}/branding-profiles/{profileId}:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+      - $ref: '#/components/parameters/profileId'
+    get:
+      operationId: getBrandingProfile
+      responses:
+        '200': { description: Profile details and uploaded asset metadata }
+    patch:
+      operationId: patchBrandingProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandingProfileInput' }
+      responses:
+        '200': { description: Updated profile }
+  /workspaces/{workspaceId}/branding-profiles/{profileId}/set-default:
+    post:
+      operationId: setDefaultBrandingProfile
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/profileId'
+      responses:
+        '200': { description: Profile selected as the organization's default }
+  /workspaces/{workspaceId}/branding-profiles/{profileId}/assets:
+    post:
+      operationId: uploadBrandingAsset
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/profileId'
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [LOGO, LETTERHEAD, WATERMARK, FONT] }
+        - name: licensed
+          in: query
+          required: false
+          schema: { type: boolean, default: false, description: Font uploads must explicitly confirm embedding rights. }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Validated image/font asset metadata }
+        '400': { description: Invalid file type, signature, or font license confirmation }
+        '413': { description: Asset exceeds kind-specific size limit }
+  /workspaces/{workspaceId}/branding-profiles/assets/{assetId}/download:
+    get:
+      operationId: downloadBrandingAsset
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: assetId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Validated image served inline or licensed font as attachment }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    profileId:
+      name: profileId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    BrandingProfileInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120 }
+        companyInfo:
+          type: object
+          additionalProperties: { type: string, maxLength: 1000 }
+        colors:
+          type: object
+          additionalProperties: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        headerText: { type: string, maxLength: 2000 }
+        footerText: { type: string, maxLength: 2000 }
+        watermarkText: { type: string, maxLength: 500 }

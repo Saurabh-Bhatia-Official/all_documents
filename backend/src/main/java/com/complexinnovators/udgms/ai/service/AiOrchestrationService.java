@@ -7,6 +7,7 @@ import com.complexinnovators.udgms.ai.repository.AiGenerationRequestRepository;
 import com.complexinnovators.udgms.ai.repository.AiUsageRecordRepository;
 import com.complexinnovators.udgms.organization.repository.OrganizationRepository;
 import com.complexinnovators.udgms.security.WorkspacePermissionService;
+import com.complexinnovators.udgms.subscription.service.FeatureEntitlementService;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class AiOrchestrationService {
     private final WorkspaceRepository workspaces;
     private final OrganizationRepository organizations;
     private final WorkspacePermissionService permissions;
+    private final FeatureEntitlementService entitlements;
     private final AiProvider provider;
     private final PromptGuard guard;
     private final StructuredOutputValidator validator;
@@ -28,14 +30,17 @@ public class AiOrchestrationService {
     private final AiUsageRecordRepository usage;
 
     public AiOrchestrationService(WorkspaceRepository workspaces, OrganizationRepository organizations,
-            WorkspacePermissionService permissions, AiProvider provider, PromptGuard guard,
+            WorkspacePermissionService permissions, FeatureEntitlementService entitlements,
+            AiProvider provider, PromptGuard guard,
             StructuredOutputValidator validator, AiGenerationRequestRepository requests, AiUsageRecordRepository usage) {
-        this.workspaces=workspaces; this.organizations=organizations; this.permissions=permissions; this.provider=provider;
+        this.workspaces=workspaces; this.organizations=organizations; this.permissions=permissions;
+        this.entitlements=entitlements; this.provider=provider;
         this.guard=guard; this.validator=validator; this.requests=requests; this.usage=usage;
     }
 
     public Map<String,Object> generate(UUID workspaceId, UUID userId, AiOperation operation, String instruction, Map<String,Object> input) {
         permissions.require(workspaceId,userId,"ai:use");
+        entitlements.require(workspaceId,"ai.assist");
         var workspace=workspaces.findById(workspaceId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Workspace was not found"));
         var org=workspace.getOrganization();
         if(!org.isAiEnabled()) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"AI assistance is disabled for this organization");
@@ -59,6 +64,7 @@ public class AiOrchestrationService {
 
     public List<Map<String,Object>> usage(UUID workspaceId, UUID userId) {
         permissions.require(workspaceId,userId,"ai:use");
+        entitlements.require(workspaceId,"ai.assist");
         var org=workspaces.findById(workspaceId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Workspace was not found")).getOrganization();
         return requests.findTop100ByOrganizationIdOrderByCreatedAtDesc(org.getId()).stream()
                 .map(r->Map.<String,Object>of("id",r.getId(),"operation",r.getOperation(),"provider",r.getProvider(),"status",r.getStatus(),"createdAt",r.getCreatedAt())).toList();
@@ -66,6 +72,7 @@ public class AiOrchestrationService {
 
     public Map<String,Object> setEnabled(UUID workspaceId, UUID userId, boolean enabled) {
         permissions.require(workspaceId,userId,"ai:configure");
+        entitlements.require(workspaceId,"ai.assist");
         var org=workspaces.findById(workspaceId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Workspace was not found")).getOrganization();
         org.setAiEnabled(enabled); organizations.save(org);
         return Map.of("enabled",org.isAiEnabled());

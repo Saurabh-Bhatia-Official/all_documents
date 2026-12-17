@@ -3,6 +3,7 @@ package com.complexinnovators.udgms.user.service;
 import com.complexinnovators.udgms.role.entity.WorkspaceRole;
 import com.complexinnovators.udgms.role.repository.WorkspaceRoleRepository;
 import com.complexinnovators.udgms.security.WorkspacePermissionService;
+import com.complexinnovators.udgms.subscription.service.FeatureEntitlementService;
 import com.complexinnovators.udgms.user.dto.CreateInvitationRequest;
 import com.complexinnovators.udgms.user.dto.InvitationResponse;
 import com.complexinnovators.udgms.user.entity.User;
@@ -38,17 +39,20 @@ public class InvitationService {
     private final WorkspaceInvitationRepository invitationRepository;
     private final WorkspaceRepository workspaceRepository;
     private final UserRepository userRepository;
+    private final FeatureEntitlementService entitlements;
     public InvitationService(WorkspacePermissionService permissionService, WorkspaceRoleRepository roleRepository,
                              WorkspaceMembershipRepository membershipRepository,
                              WorkspaceInvitationRepository invitationRepository, WorkspaceRepository workspaceRepository,
-                             UserRepository userRepository) {
+                             UserRepository userRepository, FeatureEntitlementService entitlements) {
         this.permissionService=permissionService; this.roleRepository=roleRepository;
         this.membershipRepository=membershipRepository; this.invitationRepository=invitationRepository;
         this.workspaceRepository=workspaceRepository; this.userRepository=userRepository;
+        this.entitlements=entitlements;
     }
     @Transactional
     public InvitationResponse invite(UUID workspaceId, UUID inviterId, CreateInvitationRequest request) {
         permissionService.require(workspaceId,inviterId,"user:invite");
+        entitlements.require(workspaceId,"users.manage");
         String email=request.email().trim().toLowerCase(Locale.ROOT);
         User user=userRepository.findByEmailNormalized(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Only registered users can be invited currently"));
@@ -89,6 +93,7 @@ public class InvitationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"User is already a workspace member");
         Workspace workspace=workspaceRepository.findById(invitation.getWorkspaceId())
                 .orElseThrow(InvitationService::invalidInvitation);
+        entitlements.require(workspace.getId(),"users.manage");
         membershipRepository.save(new WorkspaceMembership(workspace,user,invitation.getRoleName()));
         invitation.accept(now);
     }

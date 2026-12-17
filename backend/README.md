@@ -2,6 +2,38 @@
 
 Spring Boot modular monolith scaffold following Section 19 of the Master Project Documentation.
 
+## Module roadmap
+
+The [master project documentation](docs/Universal_Document_Generation_System_Master_Documentation.md) defines the architecture, technical module numbering, dependencies, and implementation sequence. The [reviewed 50-module checklist](docs/UDGMS_50_Module_Checklist_Reviewed.pdf) supplements it with the Free/Paid feature split and additional feature coverage. Keep master-document module IDs (including M10 AI and M17 Export); do not replace them with the checklist's item numbers. Checklist items 01–13 describe the Free offering, 14–40 describe additional Paid capabilities, and 41–50 are future/optional. When checklist scope is absent from the master documentation, add it as a mapped feature under the closest master module and record the mapping here; preserve the master architecture and dependencies.
+
+### Free/Paid feature cross-reference and current status
+
+Checklist numbers below are product feature-list item numbers, not backend module IDs. Existing code and technical sequencing continue to follow the master documentation; this table tracks how implemented capabilities relate to the Free/Paid offering.
+
+| PDF item / tier | Feature and current status in this repository |
+| --- | --- |
+| 01 / Free | Authentication & authorization — partial: registration, login, JWT, and refresh tokens exist; verification, password reset, and full session controls remain. |
+| 02 / Free | Personal workspace — partial: workspace selection exists; personal workspace creation/profile/preferences need review. |
+| 03 / Free | Dashboard — not implemented beyond package scaffold. |
+| 04 / Free | Document categories — implemented: seeded and custom categories. |
+| 05 / Free | Document types — implemented: configuration and lifecycle. |
+| 06 / Free | Template gallery/management — partial: management, versions, preview APIs exist; gallery browse/filter needs review. |
+| 07 / Free | Dynamic forms — partial: schema/validation APIs exist; frontend metadata-driven form rendering needs review. |
+| 08 / Free | Document generation — implemented: generation, placeholder mapping, and saved render model exist. |
+| 09 / Free | Editor/preview — partial: scoped content read/edit, preview, regeneration, immutable snapshots, and optimistic locking now exist; client undo/redo and full UI remain. |
+| 10 / Free | Basic export/storage — partial: HTML renderer groundwork exists; PDF/DOCX, download, stored-file retrieval, authorized access, and essential audit remain. |
+| 11 / Free | Calculation — partial: restricted calculations run during generation; line items, discounts, taxes, precision, and rounding need completion. |
+| 12 / Free | Numbering — partial: atomic sequences/patterns exist; lifecycle options need review. |
+| 13 / Free | System/workspace settings — not implemented beyond package scaffold. |
+| 14–40 / Paid | Additional capabilities — map each checklist feature to its master-document module as that work is planned. |
+| 41–50 / Future or optional | Future capabilities — retain as optional backlog; do not treat as Free/Paid MVP commitments. |
+
+### Subscription tier enforcement
+
+Migration V015 adds Free/Paid plans, plan feature entitlements, and an organization subscription defaulting to `FREE`. New organizations receive the Free plan automatically. `GET /v1/workspaces/{workspaceId}/subscription` returns the effective plan and included features. Paid entitlements are enforced with HTTP 402 on AI assistance, team membership changes/invitations, custom roles, custom categories, custom document types, and template-builder writes. Free document generation and published-template reading remain available. Payment-provider checkout, verified upgrade/downgrade handling, and the remaining Paid feature gates are not implemented; no client API can self-assign the Paid plan.
+
+The next implementation step is selected using the master documentation's dependencies and sequence. Use the PDF cross-reference to assign Free or Paid scope; its item order does not override the master sequence.
+
 ## Package root
 
 `com.complexinnovators.udgms`
@@ -115,11 +147,43 @@ The M07 builder API uses `PUT /v1/workspaces/{workspaceId}/templates/{id}/versio
 
 Migration V012 adds schema version snapshots and the `form:manage` permission for document type schemas. M08 routes are `GET/PUT /v1/workspaces/{workspaceId}/document-types/{typeId}/schema`, `POST .../schema/validate`, and `GET .../schema/preview`. Read routes require `doctype:read`; updates and candidate validation require `form:manage`. Schema updates replace the full JSON definition and are allowed while the type is a draft; active types must be cloned first. Every successful schema change increments `schemaVersion` and stores an immutable snapshot. The validator checks unique field keys, supported types and rules, group/conditional references, repeating columns, restricted calculation syntax, and calculation dependency cycles. Preview returns fields in display order with each default value as its initial value. The schema contract is in [openapi-m08.yaml](docs/openapi-m08.yaml).
 
-Migration V013 adds document snapshots, generation jobs, numbering sequences, and scoped idempotency keys. M09 routes are `POST /v1/workspaces/{workspaceId}/documents/validate`, `POST .../documents/generate`, `GET .../jobs/{jobId}`, and `POST .../jobs/{jobId}/retry`; all require `generate:run`. Generation pins an active document type to a published template version, validates values/defaults, applies restricted arithmetic calculations, substitutes placeholders and evaluates simple numeric section conditions, then persists a JSON render model and content hash. `Idempotency-Key` is required and cached for 24 hours; same-key/same-payload replays the prior result, while a payload mismatch returns 422. Number sequences are allocated under a database row lock when the type config requests generation-stage numbering. Retries are limited to failed transient render jobs, up to three attempts; value and calculation errors are permanent. Actual PDF/DOCX/HTML files are not rendered yet; successful responses have an empty `files` list for the later M17 renderer. Generation currently runs synchronously; stuck-job recovery and audit-log persistence are not implemented. The API contract is in [openapi-m09.yaml](docs/openapi-m09.yaml).
+Migration V013 adds document snapshots, generation jobs, numbering sequences, and scoped idempotency keys. M09 routes are `POST /v1/workspaces/{workspaceId}/documents/validate`, `POST .../documents/generate`, `GET .../jobs/{jobId}`, and `POST .../jobs/{jobId}/retry`; all require `generate:run`. Generation pins an active document type to a published template version, validates values/defaults, applies restricted arithmetic calculations, substitutes placeholders and evaluates simple numeric section conditions, then persists a JSON render model and content hash. `Idempotency-Key` is required and cached for 24 hours; same-key/same-payload replays the prior result, while a payload mismatch returns 422. Number sequences are allocated under a database row lock when the type config requests generation-stage numbering. Retries are limited to failed transient render jobs, up to three attempts; value and calculation errors are permanent. Actual PDF/DOCX/HTML files are not rendered yet; successful responses have an empty `files` list. Generation currently runs synchronously; stuck-job recovery and audit-log persistence are not implemented. The API contract is in [openapi-m09.yaml](docs/openapi-m09.yaml).
 
-## Next Phase 1 work
+### M11 — Document Editor and Live Preview
 
-Continue with email verification, account lockout/rate limiting, session listing/revocation, and permission checks as the remaining feature endpoints are added. Workspace role listing and membership add/remove now enforce their corresponding permission codes. The master document is a draft: detailed DDL, endpoint examples, and some implementation decisions remain incomplete (Sections 30, 32, and 44).
+Migration V016 adds a document-row optimistic-lock version. Workspace-scoped routes are `GET /v1/workspaces/{workspaceId}/documents/{documentId}/content`, `PUT .../content`, `POST .../preview`, and `POST .../regenerate`. Reads and previews require `document:read`; edits and regeneration require `document:update`. `PUT` and `regenerate` require the caller's `expectedVersion`; edits create an immutable `document_versions` snapshot and return 409 when another edit has changed the document. Layouts are checked against the published component/field schema and limited to 1 MB. The Free tier includes document preview and editing. Client undo/redo, browser visual rendering, and finalized-document workflow remain future work. Contract: [openapi-m11.yaml](docs/openapi-m11.yaml).
+
+### M12 — Bulk Document Generation (initial backend slice)
+
+Migrations V018–V019 add scoped bulk jobs/row records and the `bulk:run` permission for workspace admins. `POST /v1/workspaces/{workspaceId}/bulk/jobs` accepts CSV or XLSX (up to 5 MB / 1,000 data rows) with `documentTypeId`, `templateId`, and multipart `file`; `GET /v1/workspaces/{workspaceId}/bulk/templates/{templateId}/sample` downloads a sample CSV; `POST .../{jobId}/mapping?duplicatePolicy=SKIP|OVERWRITE|FAIL` maps CSV headers to document field keys and handles identical mapped rows (`OVERWRITE` keeps the last input row); `GET .../{jobId}/preview` validates up to 100 mapped rows; `POST .../{jobId}/start` queues row generation; `GET .../{jobId}` returns progress and row-level outcomes; `POST .../{jobId}/cancel` requests cancellation; `POST .../{jobId}/retry-failed` resets failed rows for retry; `GET .../{jobId}/download` returns a ZIP of generated JSON render models. Access requires `bulk:run` and the Paid-only `bulk.generate` entitlement. Each generated row goes through the existing M09 validation, numbering, idempotency, and persistence pipeline. PDF/DOCX artifacts are not yet available to package, template sample export currently emits CSV, and plan-specific row/file limits remain outstanding.
+
+### M13 — Organization Branding (initial backend slice)
+
+Migrations V020–V021 add organization-scoped branding profiles/assets and the `branding:manage` permission for workspace admins. Workspace routes support profile create/list/read/patch, default selection, asset upload, and asset download under `/v1/workspaces/{workspaceId}/branding-profiles`. Profiles store company contact details, six-digit hex colors, header/footer and watermark text. Logo, letterhead, and watermark image uploads accept signature-checked PNG/JPEG/WebP files up to 2 MB; font uploads accept signature-checked TTF/OTF up to 5 MB and require an explicit embedding-license confirmation. All routes require Paid `branding.manage` entitlement. Assets are stored in PostgreSQL for this initial slice; object-storage integration and applying the selected branding profile to generated PDF/DOCX/HTML output remain future work. Contract: [openapi-m13.yaml](docs/openapi-m13.yaml).
+
+### M14 — Multilingual Document Generation (initial backend slice)
+
+Migration V023 seeds enabled languages English (`en`, default), Hindi (`hi`), and Marathi (`mr`) and adds template-layout and field-label translation tables. `GET /v1/languages` returns the registry. Workspace-scoped `GET/PUT /v1/workspaces/{workspaceId}/templates/{templateId}/translations/{language}` reads or saves a validated translated layout for the current published version; field labels use corresponding `/document-types/{typeId}/translations/{language}/field-labels` routes. Translation management requires Paid `localization.manage` plus template/form permissions. Generation now accepts only enabled languages; Free generation remains English, while Hindi/Marathi require Paid localization entitlement. If a translated template is missing, generation uses the English layout and stores a visible warning in the render model. Field-label reads return default labels and warnings for untranslated keys. PDF/DOCX generation, embedded Devanagari fonts, complex-script shaping, and export parity remain outstanding. Contract: [openapi-m14.yaml](docs/openapi-m14.yaml).
+
+### M15 — Approval and Review Workflow (initial backend slice)
+
+Migration V024 adds workspace workflow definitions, ordered stages, reviewer assignments, request/action history, `approval:manage`/`approval:approve` permissions, and approval-related document states. Paid `approval.workflow` is required. Workspace admins can create/list workflows with sequential stages and `ALL` or `ANY` reviewer completion. Document owners submit a draft/generated document; assigned reviewers can view their inbox, approve, reject, request changes, or delegate to another workspace reviewer. All actions retain comments and history; approval finalizes the document, request-changes returns it to an editable state, and pending approval locks editing. Conditional/parallel stages, timeout escalation, notifications, and workflow editing/deletion remain outstanding. Contract: [openapi-m15.yaml](docs/openapi-m15.yaml).
+
+### M16 — Electronic and Digital Signature Management (initial backend slice)
+
+Migration V025 adds version-bound signature requests and per-signer evidence, signer ordering, consent capture, timestamps, and signature document states. Paid `signature.capture` is required for captured handwritten image signing; Paid `signature.electronic` is required for consent-based signing. Requests are created only for finalized documents and freeze the current version number and content hash; pending signatures lock editing. Signers must be authenticated workspace members, explicitly accept the exact consent statement, and (for captured-image requests) provide a signature image whose PNG/JPEG/WebP signature is checked and whose size is limited to 1 MB. A version/hash mismatch voids the pending request; all signers completing marks the document `SIGNED`. Evidence returns signer order, consent, timestamps, and content hashes, never raw signature image bytes. Certificate-based signing, external one-time-token signers, provider integration, and a separately downloadable evidence package remain outstanding. Contract: [openapi-m16.yaml](docs/openapi-m16.yaml).
+
+### M17 — Document Export and Printing (initial backend slice)
+
+Migration V026 adds export job/file metadata and `export:run`. Paid `export.advanced` gates this initial HTML export. `POST /v1/workspaces/{workspaceId}/documents/{documentId}/exports` renders the latest immutable document version, applies validated A4/Letter/Legal page size, orientation, and margins, then stores the HTML file and source version/hash. Authorized users can list export history, fetch status/metadata, download the file, or open its print-ready HTML preview. HTML output is limited to 5 MB and files are stored in PostgreSQL for this slice. PDF, DOCX, XLSX, ZIP, background rendering, object storage, and export-specific audit events remain outstanding. Contract: [openapi-m17.yaml](docs/openapi-m17.yaml).
+
+### Free-tier export and storage scope (PDF item 10)
+
+The initial `renderer` package contains an HTML renderer for the M09 render model. This is groundwork only: the Free-tier PDF item is not complete until PDF and DOCX generation/download, stored-file metadata and retrieval, authorization, and essential audit logging are implemented. PDF library selection remains open pending the rendering proof of concept in the master documentation. Advanced export/printing capabilities stay mapped to the applicable master module and Paid/Future tier per the checklist.
+
+## Remaining security work
+
+Email verification, password reset, account lockout/rate limiting, session listing/revocation, and permission checks for remaining feature endpoints are still outstanding. Workspace role listing and membership add/remove enforce their corresponding permission codes. The master document is a draft: detailed DDL, endpoint examples, and some implementation decisions remain incomplete (Sections 30, 32, and 44).
 
 ## Pending decisions
 

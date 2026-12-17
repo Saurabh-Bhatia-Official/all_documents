@@ -1,0 +1,163 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Approval Workflow API
+  version: 0.1.0
+  description: Paid workspace approval workflows with sequential stages, parallel reviewers, actions, and history.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/approval-workflows:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+    get:
+      operationId: listApprovalWorkflows
+      responses:
+        '200': { description: Configured workspace workflows }
+        '402': { description: Paid approval.workflow entitlement required }
+        '403': { description: approval:manage permission required }
+    post:
+      operationId: createApprovalWorkflow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, stages]
+              properties:
+                name: { type: string, maxLength: 160 }
+                documentTypeId: { type: string, format: uuid, nullable: true }
+                creatorCannotApprove: { type: boolean, default: true }
+                stages:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [approverIds]
+                    properties:
+                      name: { type: string, maxLength: 120 }
+                      completionRule: { type: string, enum: [ALL, ANY], default: ALL }
+                      approverIds:
+                        type: array
+                        minItems: 1
+                        maxItems: 20
+                        items: { type: string, format: uuid }
+      responses:
+        '201': { description: Workflow and ordered stages created }
+        '400': { description: Invalid workflow configuration }
+  /workspaces/{workspaceId}/approval-workflows/{workflowId}:
+    get:
+      operationId: getApprovalWorkflow
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: workflowId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Workflow configuration }
+  /workspaces/{workspaceId}/documents/{documentId}/submit:
+    post:
+      operationId: submitDocumentForApproval
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Pending approval request created }
+        '409': { description: No matching workflow or document cannot be submitted }
+  /workspaces/{workspaceId}/approvals/inbox:
+    get:
+      operationId: getApprovalInbox
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+      responses:
+        '200': { description: Requests assigned to the authenticated reviewer }
+  /workspaces/{workspaceId}/approvals/{requestId}:
+    get:
+      operationId: getApprovalRequest
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      responses:
+        '200': { description: Request, assignments, and complete action history }
+  /workspaces/{workspaceId}/approvals/{requestId}/approve:
+    post:
+      operationId: approveRequest
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200': { description: Approval recorded; last required approval finalizes the document }
+  /workspaces/{workspaceId}/approvals/{requestId}/reject:
+    post:
+      operationId: rejectRequest
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200': { description: Request rejected and document state updated }
+  /workspaces/{workspaceId}/approvals/{requestId}/request-changes:
+    post:
+      operationId: requestDocumentChanges
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200': { description: Request changes and return document to editable state }
+  /workspaces/{workspaceId}/approvals/{requestId}/delegate:
+    post:
+      operationId: delegateApproval
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200': { description: Pending assignment delegated to another authorized workspace reviewer }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    requestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Action:
+      type: object
+      properties:
+        delegateTo: { type: string, format: uuid }
+        comment: { type: string, maxLength: 2000 }

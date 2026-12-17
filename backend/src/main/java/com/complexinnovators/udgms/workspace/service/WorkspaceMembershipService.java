@@ -9,6 +9,7 @@ import com.complexinnovators.udgms.workspace.entity.WorkspaceMembership;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceMembershipRepository;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceRepository;
 import com.complexinnovators.udgms.security.WorkspacePermissionService;
+import com.complexinnovators.udgms.subscription.service.FeatureEntitlementService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,21 +24,25 @@ public class WorkspaceMembershipService {
     private final WorkspaceMembershipRepository membershipRepository;
     private final UserRepository userRepository;
     private final WorkspacePermissionService permissionService;
+    private final FeatureEntitlementService entitlements;
 
     public WorkspaceMembershipService(WorkspaceRepository workspaceRepository,
                                       WorkspaceMembershipRepository membershipRepository,
                                       UserRepository userRepository,
-                                      WorkspacePermissionService permissionService) {
+                                      WorkspacePermissionService permissionService,
+                                      FeatureEntitlementService entitlements) {
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
         this.permissionService = permissionService;
+        this.entitlements = entitlements;
     }
 
     @Transactional
     public WorkspaceMembershipResponse addMember(UUID workspaceId, UUID requesterId,
                                                  AddWorkspaceMemberRequest request) {
         permissionService.require(workspaceId, requesterId, "user:invite");
+        entitlements.require(workspaceId, "team.manage");
         Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
         User user = userRepository.findById(request.userId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User was not found"));
@@ -52,6 +57,7 @@ public class WorkspaceMembershipService {
     @Transactional
     public void removeMember(UUID workspaceId, UUID requesterId, UUID userId) {
         permissionService.require(workspaceId, requesterId, "user:remove");
+        entitlements.require(workspaceId, "team.manage");
         WorkspaceMembership target = membershipRepository.findByWorkspace_IdAndUser_Id(workspaceId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace member was not found"));
         if (ADMIN.equals(target.getRole())

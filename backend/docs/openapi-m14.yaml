@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Multilingual Document API
+  version: 0.1.0
+  description: English, Hindi, and Marathi registry, template translations, and field label translations. Translation authoring requires the Paid localization.manage feature.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /languages:
+    get:
+      operationId: listEnabledLanguages
+      responses:
+        '200': { description: Enabled languages and default language }
+  /workspaces/{workspaceId}/templates/{templateId}/translations/{language}:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+      - name: templateId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: language
+        in: path
+        required: true
+        schema: { type: string, enum: [en, hi, mr] }
+    get:
+      operationId: getTemplateTranslation
+      responses:
+        '200': { description: Translated layout or default layout with a fallback warning }
+        '402': { description: Paid localization.manage entitlement required }
+    put:
+      operationId: putTemplateTranslation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Full translated layout for the current published template version }
+      responses:
+        '200': { description: Validated and saved translation }
+        '400': { description: Invalid language or translated layout }
+  /workspaces/{workspaceId}/document-types/{typeId}/translations/{language}/field-labels:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+      - name: typeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: language
+        in: path
+        required: true
+        schema: { type: string, enum: [en, hi, mr] }
+    get:
+      operationId: getFieldLabelTranslations
+      responses:
+        '200': { description: Labels with defaults substituted and warnings for missing translations }
+    put:
+      operationId: putFieldLabelTranslations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: { type: string, minLength: 1, maxLength: 300 }
+      responses:
+        '200': { description: Saved labels and fallback warnings }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }

@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Bulk Document Generation API
+  version: 0.1.0
+  description: CSV/XLSX bulk-generation workflow. Paid plan and bulk:run permission required. ZIP exports currently contain JSON render models.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/bulk/jobs:
+    post:
+      operationId: uploadBulkGenerationCsv
+      summary: Upload a CSV/XLSX and create a mapping job (5 MB and 1,000 row limits)
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: documentTypeId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: templateId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: Job ID, CSV headers, and row count }
+        '402': { description: Paid bulk.generate entitlement required }
+        '403': { description: bulk:run permission required }
+  /workspaces/{workspaceId}/bulk/jobs/{jobId}/mapping:
+    post:
+      operationId: mapBulkCsvColumns
+      summary: Map CSV headers to document field keys
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/jobId'
+        - name: duplicatePolicy
+          in: query
+          required: false
+          schema: { type: string, enum: [SKIP, OVERWRITE, FAIL], default: SKIP }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: Job is ready for preview and processing }
+        '409': { description: Job has already started }
+  /workspaces/{workspaceId}/bulk/jobs/{jobId}/preview:
+    get:
+      operationId: previewBulkRows
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200': { description: Validation preview for up to 100 rows }
+  /workspaces/{workspaceId}/bulk/jobs/{jobId}/start:
+    post:
+      operationId: startBulkGeneration
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200': { description: Background job accepted }
+  /workspaces/{workspaceId}/bulk/jobs/{jobId}:
+    get:
+      operationId: getBulkGenerationProgress
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200': { description: Job progress and row outcomes }
+  /workspaces/{workspaceId}/bulk/jobs/{jobId}/cancel:
+    post:
+      operationId: cancelBulkGeneration
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200': { description: Cancellation requested; completed rows remain intact }
+  /workspaces/{workspaceId}/bulk/jobs/{jobId}/retry-failed:
+    post:
+      operationId: retryFailedBulkRows
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200': { description: Failed rows reset for another run }
+  /workspaces/{workspaceId}/bulk/templates/{templateId}/sample:
+    get:
+      operationId: downloadBulkSampleCsv
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: templateId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Sample CSV with document field keys as headers }
+  /workspaces/{workspaceId}/bulk/jobs/{jobId}/download:
+    get:
+      operationId: downloadBulkResultsZip
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200': { description: ZIP containing JSON render models for successful rows }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    jobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }

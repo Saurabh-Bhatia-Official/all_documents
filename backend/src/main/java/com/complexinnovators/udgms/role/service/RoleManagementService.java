@@ -9,6 +9,7 @@ import com.complexinnovators.udgms.workspace.entity.WorkspaceMembership;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceMembershipRepository;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceRepository;
 import com.complexinnovators.udgms.security.WorkspacePermissionService;
+import com.complexinnovators.udgms.subscription.service.FeatureEntitlementService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +23,14 @@ public class RoleManagementService {
     private final WorkspaceMembershipRepository memberships;
     private final WorkspaceRepository workspaces;
     private final WorkspacePermissionService permissionService;
+    private final FeatureEntitlementService entitlements;
     public RoleManagementService(WorkspaceRoleRepository roles, PermissionRepository permissions,
                                 WorkspaceMembershipRepository memberships, WorkspaceRepository workspaces,
-                                WorkspacePermissionService permissionService) {
+                                WorkspacePermissionService permissionService,
+                                FeatureEntitlementService entitlements) {
         this.roles=roles; this.permissions=permissions; this.memberships=memberships; this.workspaces=workspaces;
         this.permissionService=permissionService;
+        this.entitlements=entitlements;
     }
     @Transactional(readOnly=true)
     public List<RoleResponse> list(UUID workspaceId, UUID userId) {
@@ -36,6 +40,7 @@ public class RoleManagementService {
     @Transactional
     public RoleResponse create(UUID workspaceId, UUID userId, CreateRoleRequest request) {
         requireAdmin(workspaceId,userId);
+        entitlements.require(workspaceId,"roles.custom");
         String name=request.name().trim();
         if (name.equalsIgnoreCase("ADMIN") || name.equalsIgnoreCase("MEMBER") || roles.existsByWorkspaceIdAndName(workspaceId,name))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Role name is already reserved");
@@ -44,6 +49,7 @@ public class RoleManagementService {
     @Transactional
     public RoleResponse setPermissions(UUID workspaceId, UUID roleId, UUID userId, SetRolePermissionsRequest request) {
         requireAdmin(workspaceId,userId);
+        entitlements.require(workspaceId,"roles.custom");
         WorkspaceRole role=roles.findById(roleId).filter(r -> r.getWorkspaceId().equals(workspaceId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Role was not found"));
         if (role.isSystemRole()) throw new ResponseStatusException(HttpStatus.CONFLICT,"System role permissions cannot be changed");
@@ -56,6 +62,7 @@ public class RoleManagementService {
     @Transactional
     public void assign(UUID workspaceId, UUID memberId, String roleName, UUID requesterId) {
         requireAdmin(workspaceId,requesterId);
+        entitlements.require(workspaceId,"roles.custom");
         WorkspaceMembership member=memberships.findByWorkspace_IdAndUser_Id(workspaceId,memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Workspace member was not found"));
         WorkspaceRole role=roles.findByWorkspaceIdAndName(workspaceId,roleName)

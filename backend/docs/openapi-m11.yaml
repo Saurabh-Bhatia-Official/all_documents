@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Document Editor API
+  version: 0.1.0
+  description: Workspace-scoped content editing, regeneration, and preview for generated documents.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/documents/{documentId}/content:
+    get:
+      operationId: getDocumentContent
+      summary: Read the latest saved document content
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/documentId'
+      responses:
+        '200': { description: Current content and optimistic-lock version }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Missing document:read permission }
+        '404': { description: Document not found in this workspace }
+    put:
+      operationId: updateDocumentContent
+      summary: Save edited content as a new immutable document version
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/documentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateContentRequest' }
+      responses:
+        '200': { description: Saved snapshot and new optimistic-lock version }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Missing document:update permission }
+        '404': { description: Document not found in this workspace }
+        '409': { description: Stale version or document is not editable }
+        '402': { description: Editing is not included in the current plan }
+        '413': { description: Layout exceeds the 1 MB limit }
+        '422': { description: Layout violates the template component or field schema }
+  /workspaces/{workspaceId}/documents/{documentId}/preview:
+    post:
+      operationId: previewDocumentContent
+      summary: Preview saved or candidate layout without persisting it
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/documentId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                layout: { $ref: '#/components/schemas/Layout' }
+      responses:
+        '200': { description: Rendered preview model }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Missing document:read permission }
+        '404': { description: Document not found in this workspace }
+        '402': { description: Preview is not included in the current plan }
+  /workspaces/{workspaceId}/documents/{documentId}/regenerate:
+    post:
+      operationId: regenerateDocumentContent
+      summary: Regenerate content from the pinned published template and saved values
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/documentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: Regenerated content saved as a new immutable version }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Missing document:update permission }
+        '404': { description: Document or pinned template version not found }
+        '409': { description: Stale version or document is not editable }
+        '402': { description: Editing is not included in the current plan }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    documentId:
+      name: documentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    UpdateContentRequest:
+      type: object
+      required: [expectedVersion, layout]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        layout: { $ref: '#/components/schemas/Layout' }
+    Layout:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: array
+          minItems: 1
+          items: { type: object }

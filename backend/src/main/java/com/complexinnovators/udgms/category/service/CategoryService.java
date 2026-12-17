@@ -6,6 +6,7 @@ import com.complexinnovators.udgms.category.repository.CategoryRepository;
 import com.complexinnovators.udgms.documenttype.repository.DocumentTypeRepository;
 import com.complexinnovators.udgms.role.repository.WorkspaceRoleRepository;
 import com.complexinnovators.udgms.security.WorkspacePermissionService;
+import com.complexinnovators.udgms.subscription.service.FeatureEntitlementService;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceRepository;
 import com.complexinnovators.udgms.workspace.repository.WorkspaceMembershipRepository;
 import org.springframework.http.HttpStatus;
@@ -22,10 +23,12 @@ public class CategoryService {
     private final WorkspaceRoleRepository roles;
     private final WorkspaceMembershipRepository memberships;
     private final DocumentTypeRepository documentTypes;
+    private final FeatureEntitlementService entitlements;
     public CategoryService(CategoryRepository categories,WorkspaceRepository workspaces,
                            WorkspacePermissionService permissionService,WorkspaceRoleRepository roles,
-                           WorkspaceMembershipRepository memberships,DocumentTypeRepository documentTypes){
-        this.categories=categories;this.workspaces=workspaces;this.permissionService=permissionService;this.roles=roles;this.memberships=memberships;this.documentTypes=documentTypes;
+                           WorkspaceMembershipRepository memberships,DocumentTypeRepository documentTypes,
+                           FeatureEntitlementService entitlements){
+        this.categories=categories;this.workspaces=workspaces;this.permissionService=permissionService;this.roles=roles;this.memberships=memberships;this.documentTypes=documentTypes;this.entitlements=entitlements;
     }
     @Transactional(readOnly=true)
     public List<CategoryResponse> list(UUID workspaceId,UUID userId){
@@ -45,7 +48,7 @@ public class CategoryService {
     }
     @Transactional
     public CategoryResponse create(UUID workspaceId,UUID userId,CreateCategoryRequest request){
-        permissionService.require(workspaceId,userId,"category:create");UUID orgId=organizationId(workspaceId);
+        permissionService.require(workspaceId,userId,"category:create");entitlements.require(workspaceId,"category.custom");UUID orgId=organizationId(workspaceId);
         String code=request.code().trim().toUpperCase(Locale.ROOT);
         if(categories.existsByOrganizationIdAndCode(orgId,code))throw new ResponseStatusException(HttpStatus.CONFLICT,"Category code already exists");
         validateParent(orgId,request.parentId());Set<String> visible=validateVisibility(workspaceId,request.visibleToRoles());

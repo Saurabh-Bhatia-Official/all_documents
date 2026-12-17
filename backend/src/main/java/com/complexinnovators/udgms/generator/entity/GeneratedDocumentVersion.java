@@ -15,4 +15,5 @@ public class GeneratedDocumentVersion {
  @Column(name="created_at",nullable=false,updatable=false) private Instant createdAt;
  protected GeneratedDocumentVersion(){}
  public GeneratedDocumentVersion(UUID org,UUID document,int version,JsonNode content,JsonNode values,String hash,UUID creator){id=UUID.randomUUID();organizationId=org;documentId=document;versionNo=version;this.content=content.deepCopy();fieldValues=values.deepCopy();contentHash=hash;createdBy=creator;createdAt=Instant.now();}
+ public UUID getId(){return id;} public UUID getOrganizationId(){return organizationId;} public UUID getDocumentId(){return documentId;} public int getVersionNo(){return versionNo;} public JsonNode getContent(){return content.deepCopy();} public JsonNode getFieldValues(){return fieldValues.deepCopy();} public String getContentHash(){return contentHash;} public UUID getCreatedBy(){return createdBy;} public Instant getCreatedAt(){return createdAt;}
 }

@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Signature API
+  version: 0.1.0
+  description: Authenticated image-capture and consent-based electronic signing. This API does not claim certificate-based cryptographic signing.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/documents/{documentId}/signature-requests:
+    post:
+      operationId: requestDocumentSignatures
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signerIds, consentStatement]
+              properties:
+                level: { type: string, enum: [CAPTURED_IMAGE, ELECTRONIC], default: ELECTRONIC }
+                signerIds: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+                consentStatement: { type: string, minLength: 1, maxLength: 2000 }
+                signingOrdered: { type: boolean, default: true }
+      responses:
+        '201': { description: Signature request with assigned signer order }
+        '402': { description: Paid signature entitlement required }
+        '409': { description: Document is not finalized or version already has a signature request }
+  /workspaces/{workspaceId}/signatures/requests:
+    get:
+      operationId: listAssignedSignatureRequests
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+      responses:
+        '200': { description: Pending requests currently actionable by this signer }
+  /workspaces/{workspaceId}/signatures/requests/{requestId}/sign:
+    post:
+      operationId: signDocument
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consentAccepted, consentStatement]
+              properties:
+                consentAccepted: { type: boolean, const: true }
+                consentStatement: { type: string, maxLength: 2000 }
+                signatureImageBase64: { type: string, description: Optional base64 PNG, JPEG or WebP; required for CAPTURED_IMAGE; maximum decoded size 1 MB }
+      responses:
+        '200': { description: Signer evidence recorded or pending request voided after hash mismatch }
+        '409': { description: Wrong signing order or no longer pending }
+  /workspaces/{workspaceId}/signatures/requests/{requestId}/decline:
+    post:
+      operationId: declineDocumentSignature
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { description: Request declined and remaining signers skipped }
+  /workspaces/{workspaceId}/signatures/requests/{requestId}/evidence:
+    get:
+      operationId: getSignatureEvidence
+      parameters:
+        - $ref: '#/components/parameters/workspaceId'
+        - $ref: '#/components/parameters/requestId'
+      responses:
+        '200': { description: Consent, signer identities/order, timestamps, and signed document hashes }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    requestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }

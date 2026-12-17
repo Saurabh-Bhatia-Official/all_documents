@@ -1,0 +1,82 @@
+openapi: 3.1.0
+info:
+  title: UDGMS Document Export API
+  version: 0.1.0
+  description: Initial export slice supports print-ready HTML; PDF, DOCX, XLSX and ZIP renderers are not yet implemented.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /workspaces/{workspaceId}/documents/{documentId}/exports:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+      - name: documentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: createDocumentExport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                format: { type: string, enum: [HTML], default: HTML }
+                printSettings:
+                  type: object
+                  properties:
+                    pageSize: { type: string, enum: [A4, LETTER, LEGAL], default: A4 }
+                    orientation: { type: string, enum: [PORTRAIT, LANDSCAPE], default: PORTRAIT }
+                    marginInches: { type: number, minimum: 0.25, maximum: 2, default: 0.75 }
+      responses:
+        '201': { description: Synchronously rendered export job and file metadata }
+        '402': { description: Paid export.advanced entitlement required }
+        '400': { description: Unsupported format or invalid print settings }
+    get:
+      operationId: listDocumentExports
+      responses:
+        '200': { description: Export history for this document }
+  /workspaces/{workspaceId}/exports/{exportId}:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+      - $ref: '#/components/parameters/exportId'
+    get:
+      operationId: getExport
+      responses:
+        '200': { description: Export status, immutable source version and file metadata }
+  /workspaces/{workspaceId}/exports/{exportId}/download:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+      - $ref: '#/components/parameters/exportId'
+    get:
+      operationId: downloadExport
+      responses:
+        '200': { description: Authorized HTML file download, content type text/html }
+  /workspaces/{workspaceId}/exports/{exportId}/preview:
+    parameters:
+      - $ref: '#/components/parameters/workspaceId'
+      - $ref: '#/components/parameters/exportId'
+    get:
+      operationId: previewExportForPrinting
+      responses:
+        '200': { description: Print-ready HTML with @page settings, content type text/html }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    workspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    exportId:
+      name: exportId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
